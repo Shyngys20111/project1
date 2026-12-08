@@ -1,16 +1,3 @@
-    """
-SMART DRONE SIMULATOR 3D
-Ó÷åáíûé âèðòóàëüíûé ñèìóëÿòîð êâàäðîêîïòåðà. ÍÅ óïðàâëÿåò ðåàëüíûì äðîíîì.
-
-×òî âíóòðè:
-  * ñîáñòâåííûé ìèíè-3D äâèæîê íà Pygame (ïåðñïåêòèâà, îòñå÷åíèå, îñâåùåíèå, òóìàí);
-  * áîëüøàÿ 3D-êîìíàòà 40 x 40 x 12 ì ñ êîëîííàìè, ÿùèêàìè, ñòîëîì, ïëàòôîðìîé, îêíàìè;
-  * 3D-ìîäåëü äðîíà (êîðïóñ, ëó÷è, ìîòîðû, âðàùàþùèåñÿ âèíòû, êàìåðà, ñâåòîäèîäû, òåíü);
-  * ôèçèêà: íàêëîí -> óñêîðåíèå, ñîïðîòèâëåíèå, âåòåð, ñòîëêíîâåíèÿ, ïîñàäêà;
-  * 4 êàìåðû: CHASE (ñçàäè), ORBIT (âîêðóã äðîíà), ROOM (îñìîòð êîìíàòû), FPV (èç äðîíà);
-  * óïðàâëåíèå: ãåéìïàä, ãèðîñêîï / ñåíñîð òåëåôîíà ïî Wi-Fi, êëàâèàòóðà;
-  * òðàññà èç êîëåö (gates), ìèíè-êàðòà, ãðàôèêè, çàïèñü ïîë¸òà â CSV.
-"""
 import math, os, csv, time, threading, socket, logging, subprocess, re, shutil, sys, atexit, urllib.request
 from collections import deque
 from dataclasses import dataclass, field
@@ -18,38 +5,29 @@ from flask import Flask, request, jsonify, send_from_directory
 import pygame
 import qrcode
 
-# ----------------------------------------------------------------------------
-# Íàñòðîéêè
-# ----------------------------------------------------------------------------
 HOST = "0.0.0.0"
 PORT = 8765
 PHONE_TIMEOUT = 1.5
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# Îñè ãåéìïàäà (ñòàíäàðòíàÿ XInput-ðàñêëàäêà). Åñëè ñòèêè ïåðåïóòàíû - ìåíÿéòå çäåñü.
 AXIS_YAW, AXIS_THROTTLE, AXIS_ROLL, AXIS_PITCH = 0, 1, 2, 3
-BTN_CAMERA, BTN_STAB, BTN_RESET, BTN_WIND = 3, 0, 1, 2   # Y, A, B, X
-BTN_ZOOM_OUT, BTN_ZOOM_IN = 4, 5                          # LB, RB
+BTN_CAMERA, BTN_STAB, BTN_RESET, BTN_WIND = 3, 0, 1, 2
+BTN_ZOOM_OUT, BTN_ZOOM_IN = 4, 5
 
-# Ðàçìåðû êîìíàòû (ìåòðû). Íà÷àëî êîîðäèíàò - öåíòð ïîëà.
-# Ñèñòåìà êîîðäèíàò: X âïðàâî, Y ââåðõ, Z âïåð¸ä.
 ROOM_W, ROOM_D, ROOM_H = 40.0, 40.0, 12.0
 HW, HD = ROOM_W / 2, ROOM_D / 2
 
-DS = 1.4                       # ìàñøòàá ìîäåëè äðîíà
-DRONE_R = 0.70                 # ðàäèóñ ñòîëêíîâåíèé
-FLOOR_Y = 0.19                 # âûñîòà öåíòðà äðîíà, êîãäà îí ñòîèò íà ëûæàõ
+DS = 1.4
+DRONE_R = 0.70
+FLOOR_Y = 0.19
 G = 9.81
-NEAR = 0.12                    # áëèæíÿÿ ïëîñêîñòü îòñå÷åíèÿ
+NEAR = 0.12
 SPAWN = (0.0, 1.6, -14.0)
 
 FOG_COLOR = (14, 20, 31)
 
 logging.getLogger("werkzeug").setLevel(logging.ERROR)
 
-# ----------------------------------------------------------------------------
-# Âåá-ñåðâåð äëÿ òåëåôîíà
-# ----------------------------------------------------------------------------
 app = Flask(__name__, static_folder=None)
 lock = threading.Lock()
 
@@ -148,11 +126,6 @@ def local_ip():
         s.close()
 
 
-# ----------------------------------------------------------------------------
-# Òóííåëü Cloudflare: òåëåôîí îòêðûâàåò îáû÷íóþ https-ññûëêó ÷åðåç èíòåðíåò.
-# Íå íóæíû IP-àäðåñà, îáùàÿ Wi-Fi ñåòü è íàñòðîéêà áðàíäìàóýðà.
-# Íóæåí òîëüêî èíòåðíåò è íà íîóòáóêå, è íà òåëåôîíå (ëþáîé, äàæå ìîáèëüíûé).
-# ----------------------------------------------------------------------------
 net = {"url": None, "status": "starting..."}
 CLOUDFLARED_URL = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe"
 
@@ -188,7 +161,6 @@ def tunnel_worker():
         for line in proc.stdout:
             m = re.search(r"https://[-a-z0-9]+\.trycloudflare\.com", line)
             if m:
-                # àäðåñ óæå ïðèäóìàí, íî çàðàáîòàåò òîëüêî ïîñëå ðåãèñòðàöèè òóííåëÿ
                 pending = m.group(0)
                 net["status"] = "tunnel created, connecting (wait 10-30 s)..."
             low = line.lower()
@@ -198,7 +170,7 @@ def tunnel_worker():
             elif not net["url"] and (" err " in low or "failed" in low or "error" in low):
                 net["status"] = ("tunnel: " + line.strip())[-90:]
         net["status"] = "tunnel stopped"
-    except Exception as e:  # íåò èíòåðíåòà, àíòèâèðóñ è ò.ï.
+    except Exception as e:
         net["status"] = f"tunnel failed: {e}"[:90]
 
 
@@ -218,13 +190,7 @@ def make_qr_surface(url, box_size=3, border=2):
     return surf
 
 
-# ----------------------------------------------------------------------------
-# Ìàòåìàòèêà è öâåòà
-# ----------------------------------------------------------------------------
 def rot_vec(v, yaw, pitch, roll):
-    """Ïîâîðîò âåêòîðà: ñíà÷àëà êðåí (roll), ïîòîì òàíãàæ (pitch), ïîòîì êóðñ (yaw).
-    pitch > 0  - íîñ âíèç (ïîë¸ò âïåð¸ä), roll > 0 - ïðàâûé áîðò âíèç,
-    yaw > 0    - ïîâîðîò íàïðàâî (ïî ÷àñîâîé ñòðåëêå ñâåðõó)."""
     x, y, z = v
     cr, sr = math.cos(roll), math.sin(roll)
     x, y = x * cr + y * sr, -x * sr + y * cr
@@ -283,7 +249,6 @@ def wrap_pi(a):
     return (a + math.pi) % (2 * math.pi) - math.pi
 
 
-# Ãðàíè ïàðàëëåëåïèïåäà: (íîðìàëü, èíäåêñû âåðøèí). Èíäåêñ âåðøèíû = (x>0)<<2 | (y>0)<<1 | (z>0)
 BOX_FACES = [
     ((1, 0, 0), (4, 5, 7, 6)),
     ((-1, 0, 0), (0, 1, 3, 2)),
@@ -294,9 +259,6 @@ BOX_FACES = [
 ]
 
 
-# ----------------------------------------------------------------------------
-# Ðåíäåðåð (ïðîãðàììíàÿ 3D-ïðîåêöèÿ)
-# ----------------------------------------------------------------------------
 class Renderer:
     def __init__(self):
         self.surface = None
@@ -344,7 +306,6 @@ class Renderer:
         return (max(-30000, min(30000, x)), max(-30000, min(30000, y)))
 
     def _screen_poly(self, pts):
-        """Ìèðîâûå òî÷êè -> ýêðàííûå òî÷êè + ñðåäíÿÿ ãëóáèíà (ñ îòñå÷åíèåì ïî áëèæíåé ïëîñêîñòè)."""
         px, py, pz = self.pos
         rx, ry, rz = self.r
         ux, uy, uz = self.u
@@ -439,12 +400,7 @@ class Renderer:
             pygame.draw.lines(self.surface, color, True, sp, 1)
 
 
-# ----------------------------------------------------------------------------
-# Îáúåêòû ñöåíû
-# ----------------------------------------------------------------------------
 class BoxObj:
-    """Ñòàòè÷íûé ïàðàëëåëåïèïåä (ïðåïÿòñòâèå)."""
-
     def __init__(self, cx, cy, cz, hx, hy, hz, color):
         self.center = (cx, cy, cz)
         self.half = (hx, hy, hz)
@@ -469,7 +425,6 @@ class BoxObj:
             r.poly(pts, col)
 
     def occludes(self, cam, p, margin=0.5):
-        """Ïåðåñåêàåò ëè îòðåçîê êàìåðà -> òî÷êà (ðàñøèðåííûé) ïàðàëëåëåïèïåä."""
         t0, t1 = 0.0, 1.0
         for i in range(3):
             d = p[i] - cam[i]
@@ -488,12 +443,11 @@ class BoxObj:
 
 
 class Gate:
-    """Êîëüöî-âîðîòà, ÷åðåç êîòîðîå íóæíî ïðîëåòåòü."""
     SEG = 20
 
     def __init__(self, cx, cy, cz, axis, radius=2.0):
         self.center = (cx, cy, cz)
-        self.axis = 0 if axis == "x" else 2     # èíäåêñ îñè, ïåðïåíäèêóëÿðíîé êîëüöó
+        self.axis = 0 if axis == "x" else 2
         self.radius = radius
 
     def ring_pt(self, rad, ang, off):
@@ -563,15 +517,10 @@ class Gate:
         return dd <= (self.radius * 0.92) ** 2
 
 
-# ----------------------------------------------------------------------------
-# Êîìíàòà
-# ----------------------------------------------------------------------------
 def build_room():
-    """Âîçâðàùàåò ñïèñîê ñòàòè÷íûõ ïîëèãîíîâ (òî÷êè, öâåò): ïîë, ñòåíû, ïîòîëîê, îêíà, ñâåò, ðàçìåòêà."""
     polys = []
     T = 2.0
 
-    # Ïîë: øàõìàòêà 2 x 2 ì
     nx, nz = int(ROOM_W / T), int(ROOM_D / T)
     for i in range(nx):
         for j in range(nz):
@@ -579,7 +528,6 @@ def build_room():
             col = (74, 83, 98) if (i + j) % 2 == 0 else (63, 72, 87)
             polys.append(([(x0, 0, z0), (x0 + T, 0, z0), (x0 + T, 0, z0 + T), (x0, 0, z0 + T)], col))
 
-    # Ðàçìåòêà ïîëà: îñè, ïåðèìåòð áåçîïàñíîé çîíû, ïîñàäî÷íàÿ ïëîùàäêà
     y = 0.012
     polys.append(([(-0.07, y, -HD), (0.07, y, -HD), (0.07, y, HD), (-0.07, y, HD)], (150, 130, 60)))
     polys.append(([(-HW, y, -0.07), (HW, y, -0.07), (HW, y, 0.07), (-HW, y, 0.07)], (150, 130, 60)))
@@ -597,7 +545,6 @@ def build_room():
         polys.append(([(px + xa, 0.04, pz + za), (px + xb, 0.04, pz + za),
                        (px + xb, 0.04, pz + zb), (px + xa, 0.04, pz + zb)], (225, 230, 238)))
 
-    # Ïîòîëîê: ïàíåëè 4 x 4 ì
     T2 = 4.0
     for i in range(int(ROOM_W / T2)):
         for j in range(int(ROOM_D / T2)):
@@ -610,13 +557,11 @@ def build_room():
             polys.append(([(lx - 2.2, h, lz - 0.6), (lx + 2.2, h, lz - 0.6), (lx + 2.2, h, lz + 0.6), (lx - 2.2, h, lz + 0.6)],
                           (246, 248, 252)))
 
-    # Ñòåíû: ïàíåëè 4 ì ïî øèðèíå; íèæíÿÿ "ïàíåëü" âûñîòîé 1.6 ì òåìíåå
     walls = [
-        # (íà÷àëî, íàïðàâëåíèå âäîëü ñòåíû, öâåò âåðõà, öâåò íèçà)
-        ((-HW, -HD), (1, 0), "z-", (118, 134, 160), (84, 96, 118)),    # äàëüíÿÿ  (z = -HD)
-        ((-HW, HD), (1, 0), "z+", (126, 140, 150), (90, 102, 112)),    # áëèæíÿÿ  (z = +HD)
-        ((-HW, -HD), (0, 1), "x-", (140, 128, 150), (100, 90, 112)),   # ëåâàÿ   (x = -HW)
-        ((HW, -HD), (0, 1), "x+", (112, 140, 150), (80, 104, 114)),    # ïðàâàÿ  (x = +HW)
+        ((-HW, -HD), (1, 0), "z-", (118, 134, 160), (84, 96, 118)),
+        ((-HW, HD), (1, 0), "z+", (126, 140, 150), (90, 102, 112)),
+        ((-HW, -HD), (0, 1), "x-", (140, 128, 150), (100, 90, 112)),
+        ((HW, -HD), (0, 1), "x+", (112, 140, 150), (80, 104, 114)),
     ]
     for (sx, sz), (dx, dz), tag, top, bot in walls:
         n = int((ROOM_W if dx else ROOM_D) / T2)
@@ -626,14 +571,12 @@ def build_room():
             k = 1.0 if i % 2 == 0 else 0.93
             for (y0, y1, c) in ((0.0, 1.6, bot), (1.6, ROOM_H, top)):
                 polys.append(([(a[0], y0, a[1]), (b[0], y0, b[1]), (b[0], y1, b[1]), (a[0], y1, a[1])], shade(c, k)))
-        # öâåòíàÿ ïîëîñà-ïëèíòóñ íà âûñîòå 1.6 ì
         pa, pb = (sx, sz), (sx + dx * (ROOM_W if dx else ROOM_D), sz + dz * (ROOM_W if dx else ROOM_D))
         e = 0.015 * (1 if tag in ("z-", "x-") else -1)
         off = (0, e) if tag.startswith("z") else (e, 0)
         polys.append(([(pa[0] + off[0], 1.55, pa[1] + off[1]), (pb[0] + off[0], 1.55, pb[1] + off[1]),
                        (pb[0] + off[0], 1.75, pb[1] + off[1]), (pa[0] + off[0], 1.75, pa[1] + off[1])], (235, 170, 60)))
 
-    # Îêíà íà ïðàâîé (x = +HW) è ëåâîé ñòåíàõ
     for xwall, sgn in ((HW, -1), (-HW, 1)):
         xo = xwall + sgn * 0.02
         for zc in (-12.0, 0.0, 12.0):
@@ -651,32 +594,25 @@ def build_room():
 
 
 def build_world():
-    """Ïðåïÿòñòâèÿ (òîëüêî ïàðàëëåëåïèïåäû, îíè æå ñòîëêíîâåíèÿ) è âîðîòà."""
     boxes = []
     concrete, wood, metal, red = (150, 156, 168), (176, 132, 82), (96, 110, 130), (190, 70, 64)
-    # êîëîííû
     for sx in (-8.0, 8.0):
         for sz in (-8.0, 8.0):
             boxes.append(BoxObj(sx, ROOM_H / 2, sz, 0.6, ROOM_H / 2, 0.6, concrete))
             boxes.append(BoxObj(sx, 0.15, sz, 0.8, 0.15, 0.8, (120, 126, 140)))
-    # ñòîïêà ÿùèêîâ
     boxes.append(BoxObj(-12, 1.0, 6, 1.0, 1.0, 1.0, wood))
     boxes.append(BoxObj(-12.3, 2.7, 6.1, 0.7, 0.7, 0.7, shade(wood, 1.1)))
     boxes.append(BoxObj(-14.5, 0.6, 4.6, 0.6, 0.6, 0.6, shade(wood, 0.9)))
-    # ñòîë
     boxes.append(BoxObj(10, 1.6, -6, 2.2, 0.08, 1.1, (200, 190, 170)))
     for dx in (-1.95, 1.95):
         for dz in (-0.85, 0.85):
             boxes.append(BoxObj(10 + dx, 0.8, -6 + dz, 0.1, 0.8, 0.1, metal))
-    # ñòåëëàæ ó ëåâîé ñòåíû
     for sz in (-3.0, 3.0):
         boxes.append(BoxObj(-18.9, 2.0, sz, 0.1, 2.0, 0.1, metal))
     for hy in (0.6, 1.8, 3.0, 4.0):
         boxes.append(BoxObj(-18.9, hy, 0, 0.5, 0.06, 3.1, shade(metal, 1.15)))
-    # ïëàòôîðìà ñî ñòóïåíüêîé
     boxes.append(BoxObj(12, 1.25, 12, 3.0, 1.25, 3.0, (110, 128, 170)))
     boxes.append(BoxObj(12, 3.0, 12, 1.2, 0.5, 1.2, red))
-    # íèçêèé áàðüåð-ñëàëîì
     boxes.append(BoxObj(-4, 1.0, -2, 0.25, 1.0, 2.0, (230, 200, 70)))
     boxes.append(BoxObj(4, 1.0, 1.5, 0.25, 1.0, 2.0, (230, 200, 70)))
 
@@ -691,9 +627,6 @@ def build_world():
     return boxes, gates
 
 
-# ----------------------------------------------------------------------------
-# Ìîäåëü äðîíà
-# ----------------------------------------------------------------------------
 def _box_part(center, half, color, yaw=0.0):
     cx, cy, cz = center
     hx, hy, hz = half
@@ -736,12 +669,10 @@ def build_drone_parts():
     parts.append(_box_part((0, -0.005, 0.245), (0.04, 0.035, 0.03), (24, 28, 36)))
     parts.append(_box_part((0, -0.005, 0.28), (0.022, 0.022, 0.012), (60, 170, 255)))
     parts.append(_box_part((0, 0.01, -0.225), (0.06, 0.012, 0.008), (60, 230, 140)))
-    # ëûæè øàññè
     for sx in (-0.16, 0.16):
         parts.append(_box_part((sx, -0.125, 0), (0.015, 0.012, 0.27), (36, 40, 50)))
         for sz in (-0.15, 0.15):
             parts.append(_box_part((sx, -0.075, sz), (0.012, 0.05, 0.012), (36, 40, 50)))
-    # ëó÷è, ìîòîðû, âèíòû
     for sx, sz in ((1, 1), (-1, 1), (1, -1), (-1, -1)):
         front = sz > 0
         col = orange if front else (52, 58, 72)
@@ -805,9 +736,6 @@ class DroneModel:
         r.ring_outline(disc, (120, 150, 182))
 
 
-# ----------------------------------------------------------------------------
-# Ôèçèêà êâàäðîêîïòåðà
-# ----------------------------------------------------------------------------
 class Quad:
     def __init__(self):
         self.reset()
@@ -832,7 +760,6 @@ class Quad:
         return math.sqrt(self.vel[0] ** 2 + self.vel[2] ** 2)
 
     def step(self, dt, cmd_roll, cmd_pitch, cmd_yaw, throttle, stab, wind, obstacles):
-        """wind = (ax, az, d_roll, d_pitch). Âîçâðàùàåò ñêîðîñòü ñàìîãî ñèëüíîãî óäàðà (ì/ñ)."""
         tilt = math.radians(28)
         t_roll, t_pitch = cmd_roll * tilt, cmd_pitch * tilt
         landed = self.on_ground and throttle <= 0.05
@@ -841,7 +768,6 @@ class Quad:
         self.des_roll = t_roll + wind[2]
         self.des_pitch = t_pitch + wind[3]
 
-        # Óãëîâàÿ äèíàìèêà âòîðîãî ïîðÿäêà (ñî ñòàáèëèçàöèåé - ñèëüíåå äåìïôèðîâàíèå)
         k = 6.0 if stab else 2.4
         damp = 4.2 if stab else 0.9
         self.roll_rate += (k * (self.des_roll - self.roll) - damp * self.roll_rate) * dt
@@ -852,21 +778,19 @@ class Quad:
         self.pitch += self.pitch_rate * dt
         self.yaw += self.yaw_rate * dt
 
-        # Ãîðèçîíòàëüíîå óñêîðåíèå îò íàêëîíà (â ñèñòåìå êîîðäèíàò êóðñà äðîíà)
         sy, cy = math.sin(self.yaw), math.cos(self.yaw)
         a_f = G * math.tan(max(-1.1, min(1.1, self.pitch))) * 0.9
         a_r = G * math.tan(max(-1.1, min(1.1, self.roll))) * 0.9
         ax = a_f * sy + a_r * cy + wind[0]
         az = a_f * cy - a_r * sy + wind[1]
         drag = 0.55 if stab else 0.18
-        if stab:    # àâòîòîðìîæåíèå, êîãäà ñòèêè îòïóùåíû
+        if stab:
             drag += 1.6 * (1.0 - min(1.0, math.hypot(cmd_roll, cmd_pitch) * 3.0))
         if self.on_ground:
             drag += 4.0
         self.vel[0] += (ax - drag * self.vel[0]) * dt
         self.vel[2] += (az - drag * self.vel[2]) * dt
 
-        # Âåðòèêàëü: ñî ñòàáèëèçàöèåé - óäåðæàíèå âûñîòû, áåç íå¸ - "ñûðàÿ" òÿãà
         if stab:
             self.vel[1] += 8.0 * (throttle * 3.5 - self.vel[1]) * dt
         else:
@@ -881,7 +805,6 @@ class Quad:
             self.pos[i] += self.vel[i] * dt
 
         impact = 0.0
-        # Ñòåíû, ïîë, ïîòîëîê
         lim_x, lim_z = HW - DRONE_R, HD - DRONE_R
         for i, lim in ((0, lim_x), (2, lim_z)):
             if self.pos[i] > lim:
@@ -902,7 +825,6 @@ class Quad:
                 self.vel[1] = 0.0
             self.on_ground = True
 
-        # Ïðåïÿòñòâèÿ: ñôåðà ïðîòèâ AABB
         for b in obstacles:
             cx = min(max(self.pos[0], b.min[0]), b.max[0])
             cy_ = min(max(self.pos[1], b.min[1]), b.max[1])
@@ -932,9 +854,6 @@ class Quad:
         return impact
 
 
-# ----------------------------------------------------------------------------
-# Êàìåðà
-# ----------------------------------------------------------------------------
 class CameraRig:
     MODES = ["CHASE", "ORBIT", "ROOM", "FPV"]
 
@@ -1011,15 +930,14 @@ class CameraRig:
                 self.focus[i] += (tgt[i] - self.focus[i]) * k
             look = tuple(c[i] + (self.focus[i] - c[i]) * 0.75 for i in range(3))
             self.roll = 0.0
-        else:  # FPV
+        else:
             off = rot_vec((0, 0.07 * DS, 0.26 * DS), q.yaw, q.pitch, q.roll)
             self.pos = [tgt[0] + off[0], tgt[1] + off[1], tgt[2] + off[2]]
             self.yaw = q.yaw
-            self.pitch = q.pitch - 0.42      # êàìåðà FPV ïðèïîäíÿòà, êàê íà ãîíî÷íûõ äðîíàõ
+            self.pitch = q.pitch - 0.42
             self.roll = q.roll * 0.9
             self.fov = 100.0
             return
-        # áåçîïàñíûå ãðàíèöû êàìåðû âíóòðè êîìíàòû
         self.pos[0] = max(-HW + 0.5, min(HW - 0.5, self.pos[0]))
         self.pos[2] = max(-HD + 0.5, min(HD - 0.5, self.pos[2]))
         self.pos[1] = max(0.4, min(ROOM_H - 0.4, self.pos[1]))
@@ -1028,9 +946,6 @@ class CameraRig:
         self.pitch = math.atan2(-dy, math.hypot(dx, dz))
 
 
-# ----------------------------------------------------------------------------
-# HUD
-# ----------------------------------------------------------------------------
 _panel_cache = {}
 
 
@@ -1103,9 +1018,6 @@ def draw_minimap(screen, rect, boxes, gates, next_gate, q, trail, wind_on, wind_
         draw_text(screen, small, "WIND", cx - 14, cy + 14, (120, 220, 255))
 
 
-# ----------------------------------------------------------------------------
-# Îòðèñîâêà 3D-ñöåíû
-# ----------------------------------------------------------------------------
 def render_scene(r, screen, rig, room_polys, boxes, gates, next_gate, drone_model, q, trail, t):
     r.set_camera(rig.pos, rig.yaw, rig.pitch, rig.roll, rig.fov, screen)
     screen.fill(FOG_COLOR)
@@ -1113,14 +1025,12 @@ def render_scene(r, screen, rig, room_polys, boxes, gates, next_gate, drone_mode
     for pts, col in room_polys:
         r.poly(pts, col)
 
-    # òåíü íà ïîëó
     alt = max(0.0, q.altitude)
     rad = DRONE_R * (0.9 + alt * 0.07)
     shadow = [(q.pos[0] + rad * math.cos(2 * math.pi * k / 14), 0.05, q.pos[2] + rad * math.sin(2 * math.pi * k / 14))
               for k in range(14)]
     r.alpha_poly(shadow, (0, 0, 0), int(max(40, 150 - alt * 14)))
 
-    # ñëåä ïîë¸òà
     tr = list(trail)
     if len(tr) > 1:
         chunk = max(2, len(tr) // 4)
@@ -1128,7 +1038,6 @@ def render_scene(r, screen, rig, room_polys, boxes, gates, next_gate, drone_mode
             seg = tr[max(0, i * chunk - 1): (i + 1) * chunk + 1] if i < 3 else tr[max(0, 3 * chunk - 1):]
             r.polyline(seg, col, 2)
 
-    # ñîðòèðîâêà îáúåêòîâ (äàëüíèå ïåðâûìè); äðîí âñòàâëÿåòñÿ ñ ó÷¸òîì ïåðåêðûòèÿ
     cp = r.pos
     objs = []
     for b in boxes:
@@ -1155,9 +1064,6 @@ def render_scene(r, screen, rig, room_polys, boxes, gates, next_gate, drone_mode
         obj.render(r, t) if state is None else obj.render(r, t, state)
 
 
-# ----------------------------------------------------------------------------
-# Ãëàâíàÿ ïðîãðàììà
-# ----------------------------------------------------------------------------
 def main():
     pygame.init()
     pygame.joystick.init()
@@ -1299,7 +1205,6 @@ def main():
         if not phone_connected:
             last_phone_mode = None
 
-        # ---- êîìàíäû óïðàâëåíèÿ ----
         raw_roll = raw_pitch = raw_yaw = raw_thr = 0.0
         if mode == "GAMEPAD":
             if joystick and joystick.get_init():
@@ -1326,11 +1231,10 @@ def main():
         elif mode == "GYROSCOPE":
             raw_roll, raw_pitch = phone_roll, phone_pitch
             raw_yaw, raw_thr = t_yaw, t_thr
-        else:  # PHONE / TOUCH: âèðòóàëüíûé ãåéìïàä è ãèðîñêîï òåëåôîíà (óæå ñëîæåíû íà òåëåôîíå)
+        else:
             raw_roll, raw_pitch = t_roll, t_pitch
             raw_yaw, raw_thr = t_yaw, t_thr
 
-        # êëàâèàòóðà ðàáîòàåò âñåãäà êàê çàïàñíîé âàðèàíò (ñóììèðóåòñÿ ñ îñòàëüíûì)
         kb = lambda a, b: (1.0 if keys[a] else 0.0) - (1.0 if keys[b] else 0.0)
         raw_roll += kb(pygame.K_RIGHT, pygame.K_LEFT)
         raw_pitch += kb(pygame.K_UP, pygame.K_DOWN)
@@ -1340,7 +1244,6 @@ def main():
         raw_roll, raw_pitch = clamp(raw_roll, -1, 1), clamp(raw_pitch, -1, 1)
         raw_yaw, raw_thr = clamp(raw_yaw, -1, 1), clamp(raw_thr, -1, 1)
 
-        # ---- âåòåð (âèðòóàëüíûé) ----
         wind_phase += dt
         if wind_on:
             wa = (math.sin(wind_phase * 0.37) * 1.4 + math.sin(wind_phase * 1.3) * 0.6,
@@ -1356,7 +1259,6 @@ def main():
             collisions += 1
             hit_cd = 0.4
 
-        # ---- âîðîòà ----
         if next_gate < len(gates) and gates[next_gate].crossed(prev_pos, q.pos):
             if lap_start is None:
                 lap_start = now
@@ -1368,7 +1270,6 @@ def main():
                 next_gate, lap_start = 0, None
         cur_lap = (now - lap_start) if lap_start is not None else (lap_time or 0.0)
 
-        # ---- ñëåä, ãðàôèêè, çàïèñü ----
         if math.dist(prev_pos, q.pos) > 0 and math.dist(last_trail, q.pos) > 0.25:
             trail.append(tuple(q.pos))
             last_trail = tuple(q.pos)
@@ -1380,7 +1281,6 @@ def main():
                             q.pos[0], q.altitude, q.pos[2], q.speed, mode])
             last_log = now
 
-        # ---- ðåíäåð ----
         rig.update(dt, q)
         render_scene(renderer, screen, rig, room_polys, boxes, gates, next_gate, drone_model, q, trail, t_sim)
 
@@ -1457,5 +1357,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-    
